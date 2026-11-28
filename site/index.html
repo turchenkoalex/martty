@@ -125,7 +125,10 @@ nav { display: flex; align-items: center; justify-content: space-between; paddin
 .eyebrow > span { line-height: 1.4; }
 .eyebrow b { font-weight: inherit; white-space: nowrap; }
 .eyebrow a { white-space: nowrap; }
-@media (max-width: 540px) { .eyebrow .rust { display: none; } }
+@media (max-width: 540px) {
+  .eyebrow { font-size: clamp(11px, 3.4vw, 13px); gap: 6px; padding: 7px 10px; }
+  .eyebrow .rust { display: none; }
+}
 .eyebrow a { color: inherit; text-decoration: none; }
 .eyebrow a:hover { color: var(--fg); }
 .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--t-green); display: block; }
