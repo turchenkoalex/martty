@@ -231,6 +231,19 @@ fn follow_markdown_file_should_open_it_and_backspace_return() {
 }
 
 #[test]
+fn follow_relative_file_url_should_refuse_it() {
+    let mut p = pager_with(links_doc(), 11);
+    p.follow("file://Cargo.toml", &mut no_render).ok();
+    p.follow("file://README.md", &mut no_render).ok();
+    assert_eq!(p.views.len(), 1);
+    assert!(
+        p.message
+            .as_deref()
+            .is_some_and(|m| m.starts_with("Not opened"))
+    );
+}
+
+#[test]
 fn follow_missing_markdown_file_should_say_so() {
     let mut p = pager_with(links_doc(), 11);
     p.follow("file:///nonexistent/x.md", &mut no_render).ok();

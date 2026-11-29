@@ -121,6 +121,7 @@ fn editor() -> String {
 /// arguments (`zed --wait`). The line goes only to editors known to take
 /// it, in their own form; others open the file at the top.
 fn command(editor: &str, line: Option<usize>, path: &Path) -> Command {
+    let path = &safe_arg(path);
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(format!("{editor} \"$@\"")).arg(editor);
     let with_line = |line: usize| {
@@ -135,6 +136,17 @@ fn command(editor: &str, line: Option<usize>, path: &Path) -> Command {
         None => cmd.arg(path),
     };
     cmd
+}
+
+/// `path` as an argument no editor takes for an option: vim runs `+cmd`
+/// as an Ex command, and `-` starts an option everywhere.
+fn safe_arg(path: &Path) -> PathBuf {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    if matches!(bytes.first(), Some(b'-' | b'+')) {
+        Path::new(".").join(path)
+    } else {
+        path.to_path_buf()
+    }
 }
 
 fn line_arg(editor: &str) -> Option<LineArg> {
@@ -184,6 +196,14 @@ mod tests {
     fn command_should_open_unknown_editors_at_top() {
         let cmd = command("ed", Some(3), Path::new("a.md"));
         assert_eq!(args(&cmd)[3..], ["a.md"]);
+    }
+
+    #[test]
+    fn command_should_not_let_a_file_name_pass_for_an_option() {
+        let cmd = command("vim", Some(3), Path::new("+!touch x;.md"));
+        assert_eq!(args(&cmd)[3..], ["+3", "./+!touch x;.md"]);
+        let cmd = command("code", Some(3), Path::new("-a.md"));
+        assert_eq!(args(&cmd)[3..], ["-g", "./-a.md:3"]);
     }
 
     #[test]

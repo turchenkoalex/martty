@@ -14,9 +14,12 @@ pub(super) fn target(cfg: &Config, url: &str) -> String {
 }
 
 /// `url` made absolute against `base`, the URL of a downloaded document;
-/// as it is without one, or when it has a scheme or is a `#fragment`.
+/// as it is without one, or when it has a scheme or is a `#fragment`. A
+/// downloaded document can't point at local files: a `file:` URL in one
+/// becomes empty, no link and no image.
 pub(super) fn absolute<'a>(base: Option<&str>, url: &'a str) -> Cow<'a, str> {
     match base {
+        Some(_) if is_file_scheme(url) => Cow::Borrowed(""),
         Some(base) if !url.is_empty() && !url.starts_with('#') && !has_scheme(url) => {
             Cow::Owned(encode(&join(base, url), |c| c.is_control() || c == ' '))
         }
@@ -137,6 +140,11 @@ pub fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+fn is_file_scheme(url: &str) -> bool {
+    url.split_once(':')
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("file"))
+}
+
 /// `scheme:` per RFC 3986: a letter, then letters, digits, `+`, `-`, `.`.
 fn has_scheme(url: &str) -> bool {
     let Some((scheme, _)) = url.split_once(':') else {
@@ -233,6 +241,8 @@ mod tests {
             assert_eq!(absolute(base, url), want, "{url}");
         }
         assert_eq!(absolute(None, "img/a.png"), "img/a.png");
+        assert_eq!(absolute(base, "FILE:///Users/me/a.png"), "");
+        assert_eq!(absolute(None, "file:///a.png"), "file:///a.png");
     }
 
     #[test]

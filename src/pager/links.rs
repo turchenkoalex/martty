@@ -3,7 +3,7 @@
 
 use std::ffi::OsStr;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::render::Line;
@@ -139,6 +139,25 @@ pub(super) fn highlight_all(text: &str, mut ranges: Vec<Range<usize>>) -> String
         out = highlight(&out, &range);
     }
     out
+}
+
+pub(super) fn is_file_url(url: &str) -> bool {
+    url.get(..7)
+        .is_some_and(|s| s.eq_ignore_ascii_case("file://"))
+}
+
+/// The local path a `file://` URL names, only when it is absolute: empty
+/// host or `localhost`. A relative one (`file://+!cmd.md`, `file://-a./x`)
+/// would be read against the working directory, and its leading `+` or `-`
+/// taken by `vim` as a command to run and by `open` as an option.
+pub(super) fn file_path(url: &str) -> Option<PathBuf> {
+    let rest = url.get(7..).filter(|_| is_file_url(url))?;
+    let rest = match rest.get(..9) {
+        Some(host) if host.eq_ignore_ascii_case("localhost") => &rest[9..],
+        _ => rest,
+    };
+    let path = PathBuf::from(crate::render::percent_decode(rest));
+    path.is_absolute().then_some(path)
 }
 
 /// A URL whose path names a Markdown file.
@@ -291,6 +310,17 @@ mod tests {
         ));
         assert!(!is_markdown_url("https://e.com/page?file=a.md"));
         assert!(!is_markdown_url("https://e.com/docs/"));
+    }
+
+    #[test]
+    fn file_path_should_accept_only_absolute_paths() {
+        let path = |url| file_path(url).map(|p| p.display().to_string());
+        assert_eq!(path("file:///a/b%20c.md").as_deref(), Some("/a/b c.md"));
+        assert_eq!(path("FILE://localhost/a.md").as_deref(), Some("/a.md"));
+        assert_eq!(path("file://+!touch x;.md"), None);
+        assert_eq!(path("file://-a./x"), None);
+        assert_eq!(path("file://localhostx/a.md"), None);
+        assert_eq!(path("https:///a.md"), None);
     }
 
     #[test]

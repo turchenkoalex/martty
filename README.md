@@ -153,7 +153,9 @@ Instead of a file you can pass an `http://` or `https://` URL: martty downloads 
 document (30 s timeout, at most 16 MB) and shows it. A GitHub file page
 (`github.com/OWNER/REPO/blob/REF/PATH`) is read from `raw.githubusercontent.com`.
 Relative links and images in it resolve against the URL, so links to other `.md` files
-open in the pager too; its images still load only with `--remote`. `-w` works with files only.
+open in the pager too; its images still load only with `--remote`. It can't reach your
+files: its `file:` links lead nowhere and its `file:` images show their alt text. `-w`
+works with files only.
 
 Try the bundled demo to see everything at once:
 
@@ -172,7 +174,8 @@ untrusted input, so fetching is fenced in:
 
 - `https` only, redirects included; `http://` images show their alt text.
 - No requests into your network: names resolving to loopback, private, link-local or
-  other non-public addresses are refused, checked after DNS.
+  other non-public addresses are refused, checked after DNS. For that the requests go
+  straight to the host, never through a proxy from `HTTPS_PROXY` or `ALL_PROXY`.
 - At most 32 images and 64 MB per run, 16 MB per image; a response that says it is bigger,
   or isn't an image (an HTML page), is dropped before its body is read.
 - The User-Agent is just `martty`, without a version.

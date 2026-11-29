@@ -252,14 +252,20 @@ mod net {
             .as_ref()
             .and_then(|p| p.metadata().ok()?.modified().ok())
             .and_then(|t| SystemTime::now().duration_since(t).ok());
-        let cached = || path.as_ref().and_then(|p| std::fs::read(p).ok());
-        if age.is_some_and(|a| a < FRESH) {
-            return cached();
+        let cached = || {
+            path.as_ref()
+                .and_then(|p| unwrap_entry(&std::fs::read(p).ok()?, url))
+        };
+        // A fresh file of another URL (or of an older martty) is a miss.
+        if age.is_some_and(|a| a < FRESH)
+            && let Some(data) = cached()
+        {
+            return Some(data);
         }
         match download(url) {
             Some(data) => {
                 if let Some(p) = &path {
-                    store(p, &data);
+                    store(p, &entry(url, &data));
                 }
                 Some(data)
             }
@@ -297,6 +303,10 @@ mod net {
             let config = ureq::Agent::config_builder()
                 .timeout_global(Some(TIMEOUT))
                 .https_only(true)
+                // Not the proxy from `HTTPS_PROXY` and the like: through
+                // one, the proxy resolves the host, so `PublicOnly` never
+                // sees the target, and a proxy on a local address is refused.
+                .proxy(None)
                 // A plain name, no version to fingerprint; some hosts
                 // refuse requests without one.
                 .user_agent(AutoHeaderValue::Provided(Arc::new("martty".to_owned())))
@@ -399,6 +409,25 @@ mod net {
         Some(base.join("martty"))
     }
 
+    /// A cache file's contents: the URL, its length first, then the image.
+    /// FNV-1a collisions are easy to make, so a document could otherwise
+    /// put its image under another URL's name.
+    fn entry(url: &str, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + url.len() + data.len());
+        out.extend_from_slice(&(url.len() as u64).to_le_bytes());
+        out.extend_from_slice(url.as_bytes());
+        out.extend_from_slice(data);
+        out
+    }
+
+    /// The image in a cache file, if the file was stored for `url`.
+    fn unwrap_entry(file: &[u8], url: &str) -> Option<Vec<u8>> {
+        let (len, rest) = file.split_first_chunk::<8>()?;
+        let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+        let data = rest.strip_prefix(url.as_bytes())?;
+        (len == url.len()).then(|| data.to_vec())
+    }
+
     /// One file per URL, named by its FNV-1a hash.
     fn cache_path(url: &str) -> Option<PathBuf> {
         let hash = url.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
@@ -414,6 +443,18 @@ mod net {
         #[test]
         fn cache_path_should_differ_per_url() {
             assert_ne!(cache_path("https://a/1.png"), cache_path("https://a/2.png"));
+        }
+
+        #[test]
+        fn cache_entry_should_belong_to_its_url() {
+            let file = entry("https://a/1.png", b"png");
+            assert_eq!(
+                unwrap_entry(&file, "https://a/1.png").as_deref(),
+                Some(&b"png"[..])
+            );
+            assert_eq!(unwrap_entry(&file, "https://a/1.pn"), None);
+            assert_eq!(unwrap_entry(&file, "https://a/1.pngx"), None);
+            assert_eq!(unwrap_entry(b"old", "https://a/1.png"), None);
         }
 
         // One test: both use the process-wide budget.

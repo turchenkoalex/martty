@@ -5,6 +5,13 @@ What changed in each release of martty, newest first. The binaries are on the
 
 ## Unreleased
 
+### Fixed
+
+- **A link can't run commands through a crafted file name.** A `file://` link has to name an absolute path; one like `file://+!cmd.md` was read in the current directory, and `v` handed it to vim, which ran it as a command, or `Enter` handed `file://-a./x` to `open` as an option. A file name starting with `-` or `+` reaches the editor as `./name`.
+- **`--remote` keeps requests out of your network behind a proxy too.** Images are fetched straight from their host and never through `HTTPS_PROXY` or `ALL_PROXY`, which resolved the name itself, past the check for private addresses; a proxy on a local address failed every image.
+- **A cached image is shown only for its own URL.** Each cache file records its URL, so a document can't put its picture under another URL's name; images cached by an earlier version are downloaded again.
+- **A downloaded document can't show or open your files.** Its `file:` images show their alt text and its `file:` links lead nowhere.
+
 ## [0.1.13] - 2026-11-28
 
 ### New

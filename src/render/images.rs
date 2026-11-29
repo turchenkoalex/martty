@@ -28,9 +28,13 @@ pub(super) struct PendingImage {
 
 impl Renderer<'_> {
     /// The image at `url`, read and recognized, with its cache key; `None`
-    /// when images are off or it can't be shown.
+    /// when images are off or it can't be shown. A downloaded document
+    /// shows only downloaded images, never local files.
     pub(super) fn load_image(&self, url: &str) -> Option<(Picture, u64)> {
         self.cfg.images.as_ref()?;
+        if self.cfg.base_url.is_some() && !crate::remote::is_remote(url) {
+            return None;
+        }
         load(&self.cfg.base_dir, url)
     }
 

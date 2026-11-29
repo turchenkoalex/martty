@@ -52,7 +52,7 @@ use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::render::{self, Document};
+use crate::render::Document;
 use crate::term::{self, RawMode, Size, Theme};
 use crate::terminal::Status;
 use crate::{kitty, panics, progress, remote, web};
@@ -479,8 +479,11 @@ impl<'a> Pager<'a> {
                     return Ok(());
                 }
             }
-        } else if let Some(local) = target.strip_prefix("file://") {
-            let path = PathBuf::from(render::percent_decode(local));
+        } else if links::is_file_url(target) {
+            let Some(path) = links::file_path(target) else {
+                self.message = Some(format!("Not opened: {target} (not an absolute path)"));
+                return Ok(());
+            };
             if !links::is_markdown(&path) {
                 self.message = Some(links::open_file(&path));
                 return Ok(());
