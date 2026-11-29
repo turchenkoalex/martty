@@ -5,6 +5,8 @@ What changed in each release of martty, newest first. The binaries are on the
 
 ## Unreleased
 
+## [0.1.14] - 2026-11-29
+
 ### Fixed
 
 - **A link can't run commands through a crafted file name.** A `file://` link has to name an absolute path; one like `file://+!cmd.md` was read in the current directory, and `v` handed it to vim, which ran it as a command, or `Enter` handed `file://-a./x` to `open` as an option. A file name starting with `-` or `+` reaches the editor as `./name`.
@@ -168,6 +170,7 @@ The first release of martty, a Markdown viewer built for [Ghostty](https://ghost
 - **A `less`-style pager:** search with highlighted matches, a table of contents, marks, following links (relative `.md` files open in the pager), copying as plain text over OSC 52, following a file as you edit it (`-w`), live re-layout on resize.
 - **Fast on long documents:** images, diagrams and headings are drawn only as they come into view, on all cores, and kept for the session.
 
+[0.1.14]: https://github.com/turchenkoalex/martty/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/turchenkoalex/martty/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/turchenkoalex/martty/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/turchenkoalex/martty/compare/v0.1.10...v0.1.11
