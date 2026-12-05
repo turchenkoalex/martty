@@ -97,10 +97,22 @@ impl Image {
 }
 
 fn parse(data: &[u8], refs: &Refs, fontdb: Arc<usvg::fontdb::Database>) -> Option<usvg::Tree> {
+    if declares_entities(data) {
+        return None;
+    }
+    let by_mime = usvg::ImageHrefResolver::default_data_resolver();
     let mut options = usvg::Options {
         fontdb,
         ..usvg::Options::default()
     };
+    // An SVG nested through `<image>` is parsed by usvg with this same
+    // resolver, so the entity check reaches every level.
+    options.image_href_resolver.resolve_data = Box::new(move |mime, data, opts| {
+        if declares_entities(&data) {
+            return None;
+        }
+        by_mime(mime, data, opts)
+    });
     match refs {
         Refs::Local(dir) => {
             options.resources_dir.clone_from(dir);
@@ -115,6 +127,16 @@ fn parse(data: &[u8], refs: &Refs, fontdb: Arc<usvg::fontdb::Database>) -> Optio
         Refs::DataOnly => options.image_href_resolver.resolve_string = Box::new(|_, _| None),
     }
     usvg::Tree::from_data(data, &options).ok()
+}
+
+/// Whether the SVG declares its own XML entities. roxmltree caps how deep
+/// entity references nest but not how many there are, so 78 KB declaring one
+/// 64 KB entity and citing it 4096 times expands to 256 MB of text and costs
+/// gigabytes to parse ("billion laughs"). Real SVGs don't declare entities;
+/// one that does isn't drawn. svgz is no way around this: usvg is built
+/// without its `svgz` feature and refuses compressed SVG.
+fn declares_entities(data: &[u8]) -> bool {
+    data.windows(8).any(|w| w == b"<!ENTITY")
 }
 
 /// Whether the SVG may draw text, which needs the fonts it names. A
@@ -192,6 +214,39 @@ mod tests {
         let remote = images(Refs::DataOnly);
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!((local, remote), (1, 0));
+    }
+
+    fn entity_bomb() -> String {
+        let entity = "A".repeat(1 << 16);
+        let refs = "&e;".repeat(4096);
+        format!(
+            r#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY e "{entity}">]><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>{refs}</text></svg>"#
+        )
+    }
+
+    #[test]
+    fn parse_should_refuse_svg_declaring_entities() {
+        let tree = parse(
+            entity_bomb().as_bytes(),
+            &Refs::Local(None),
+            bundled_fonts(),
+        );
+        assert!(tree.is_none());
+    }
+
+    #[test]
+    fn parse_should_refuse_nested_svg_declaring_entities() {
+        let images = |nested: &str| {
+            let nested = crate::kitty::base64(nested.as_bytes());
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="data:image/svg+xml;base64,{nested}" width="10" height="10"/></svg>"#
+            );
+            let tree = parse(svg.as_bytes(), &Refs::DataOnly, bundled_fonts())
+                .unwrap_or_else(|| panic!("parses"));
+            tree.root().children().len()
+        };
+        let plain = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#;
+        assert_eq!((images(plain), images(&entity_bomb())), (1, 0));
     }
 
     #[test]
