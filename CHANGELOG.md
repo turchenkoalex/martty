@@ -8,6 +8,7 @@ What changed in each release of martty, newest first. The binaries are on the
 ### Fixed
 
 - **A tiny SVG can't eat all your memory.** An SVG that declares its own XML entities could cite one thousands of times, so a 78 KB file took over 11 GB to read; such an SVG, or one nested inside another, now shows its alt text.
+- **Killing martty leaves the terminal usable.** On `kill`, a closed tab or Ctrl-C while it prints, martty leaves the pager's screen, turns keyboard echo and the activity indicator back to normal, and exits. Ctrl-C in an editor opened with `v` no longer ends the pager behind it.
 
 ## [0.1.14] - 2026-11-29
 

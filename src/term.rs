@@ -12,8 +12,12 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, IsTerminal, Read, Write};
 use std::mem::MaybeUninit;
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsRawFd, IntoRawFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
+
+use crate::signals;
 
 pub type Rgb = (u8, u8, u8);
 
@@ -339,6 +343,8 @@ pub struct RawMode {
     fd: RawFd,
     saved: libc::termios,
     raw: libc::termios,
+    /// This guard's `saved` is what a fatal signal restores.
+    restored_on_signal: bool,
 }
 
 impl RawMode {
@@ -372,13 +378,20 @@ impl RawMode {
         if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) } != 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(Self { fd, saved, raw })
+        let restored_on_signal = signals::hold_termios(fd, saved);
+        Ok(Self {
+            fd,
+            saved,
+            raw,
+            restored_on_signal,
+        })
     }
 
     /// Gives the terminal back its own mode until the guard drops, for a
     /// program run in the foreground (an editor).
     pub fn pause(&self) -> io::Result<Paused<'_>> {
         set_termios(self.fd, &self.saved)?;
+        signals::set_child_running(true);
         Ok(Paused(self))
     }
 }
@@ -388,11 +401,12 @@ pub struct Paused<'a>(&'a RawMode);
 
 impl Drop for Paused<'_> {
     fn drop(&mut self) {
+        signals::set_child_running(false);
         let _ = set_termios(self.0.fd, &self.0.raw);
     }
 }
 
-fn set_termios(fd: RawFd, term: &libc::termios) -> io::Result<()> {
+pub fn set_termios(fd: RawFd, term: &libc::termios) -> io::Result<()> {
     // SAFETY: `term` is a valid termios read from this terminal.
     if unsafe { libc::tcsetattr(fd, libc::TCSANOW, term) } != 0 {
         return Err(io::Error::last_os_error());
@@ -404,7 +418,57 @@ impl Drop for RawMode {
     fn drop(&mut self) {
         // SAFETY: restoring the termios we read in `enter`.
         unsafe { libc::tcsetattr(self.fd, libc::TCSANOW, &self.saved) };
+        if self.restored_on_signal {
+            signals::release_termios();
+        }
     }
+}
+
+/// Socket `on_exit_signal` writes to; -1 until `catch_exit_signals`.
+static SIGNAL_SOCKET: AtomicI32 = AtomicI32::new(-1);
+
+/// Runs inside a signal, so it does one async-signal-safe call: write(2) of
+/// the signal number to a non-blocking socket.
+extern "C" fn on_exit_signal(sig: libc::c_int) {
+    let byte = u8::try_from(sig).unwrap_or(0);
+    // SAFETY: `byte` lives across the call; a bad fd only fails the write.
+    unsafe {
+        libc::write(
+            SIGNAL_SOCKET.load(Ordering::Relaxed),
+            (&raw const byte).cast(),
+            1,
+        )
+    };
+}
+
+/// Catches `signals` and returns a socket that yields one byte, the signal
+/// number, for each. A signal the process was started ignoring (`nohup`,
+/// `&` in a script) stays ignored. Programs martty runs start with the
+/// default handlers: exec(2) resets caught signals.
+pub fn catch_exit_signals(signals: &[libc::c_int]) -> io::Result<UnixStream> {
+    let (read, write) = UnixStream::pair()?;
+    write.set_nonblocking(true)?;
+    SIGNAL_SOCKET.store(write.into_raw_fd(), Ordering::Relaxed);
+    for &sig in signals {
+        // SAFETY: all zeros is a valid sigaction: no handler, empty mask.
+        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        // SAFETY: `action` is valid to write the current disposition into.
+        if unsafe { libc::sigaction(sig, std::ptr::null(), &mut action) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if action.sa_sigaction == libc::SIG_IGN {
+            continue;
+        }
+        action.sa_sigaction = on_exit_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        // Interrupted reads and writes go on; poll and select still return
+        // early, which callers already take as "no input yet".
+        action.sa_flags = libc::SA_RESTART;
+        // SAFETY: `action` is initialised and its handler only calls write(2).
+        if unsafe { libc::sigaction(sig, &action, std::ptr::null_mut()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(read)
 }
 
 #[cfg(test)]

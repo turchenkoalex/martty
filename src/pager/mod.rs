@@ -55,7 +55,7 @@ use std::time::SystemTime;
 use crate::render::Document;
 use crate::term::{self, RawMode, Size, Theme};
 use crate::terminal::Status;
-use crate::{kitty, panics, progress, remote, web};
+use crate::{kitty, panics, progress, remote, signals, web};
 
 use keys::read_keys;
 use overlay::Overlay;
@@ -280,7 +280,7 @@ impl<'a> Pager<'a> {
 
     fn enter(&mut self) -> io::Result<()> {
         self.active = true;
-        panics::set_alternate_screen(true);
+        alternate_screen(true);
         let mut out = ENTER.to_owned();
         out.push_str(&self.views[0].doc.preamble);
         write_out(&out)
@@ -570,8 +570,15 @@ impl Drop for Pager<'_> {
         }
         out.push_str(LEAVE);
         let _ = write_out(&out);
-        panics::set_alternate_screen(false);
+        alternate_screen(false);
     }
+}
+
+/// Tells the panic hook and the signal handler whether the pager's screen
+/// is up; call it before `ENTER` and after `LEAVE` are written.
+fn alternate_screen(up: bool) {
+    panics::set_alternate_screen(up);
+    signals::set_screen(up.then_some(LEAVE));
 }
 
 fn write_out(s: &str) -> io::Result<()> {

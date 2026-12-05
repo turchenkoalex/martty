@@ -69,6 +69,7 @@ src/
 ├── progress.rs    # one activity indicator for nested busy stretches: layouts, downloads, drawing
 ├── terminal/      # what differs between Ghostty and Rex: the font, activity reports
 ├── panics.rs      # panics in parsers of untrusted input caught; messages kept off the pager screen
+├── signals.rs     # INT, TERM and HUP: the terminal restored before exiting
 └── pager/         # alternate-screen pager
     ├── mod.rs     # `run` loop, view stack, relayout, following files, terminal enter/leave
     ├── view.rs    # one view: document, scroll, pan, zoom, marks; position across relayouts
@@ -122,7 +123,8 @@ to text at run time, not at build time.
   `ioctl`, `tcgetattr`/`tcsetattr`). Keep each block to the single call and don't spread it
   to other modules.
 - **Restore the terminal on every exit path**: raw mode, alternate screen, alternate scroll mode.
-  Rely on `Drop` guards, not on cleanup at the end of a function.
+  Rely on `Drop` guards, not on cleanup at the end of a function. A fatal signal skips `Drop`;
+  `signals.rs` undoes what it was told is set up, so record new terminal state there too.
 - **Width is measured in cells** with `unicode-width`, never in bytes or `char`s.
 - Comments say what the code cannot: why, terminal quirks, protocol details, units (cells
   vs pixels). Don't add comments that restate a name or narrate the next line. When

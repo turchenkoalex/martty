@@ -24,6 +24,7 @@ mod picture;
 mod progress;
 mod remote;
 mod render;
+mod signals;
 mod style;
 mod term;
 mod terminal;
@@ -61,6 +62,7 @@ struct Args {
 }
 
 fn main() -> ExitCode {
+    signals::install();
     panics::install();
     // Unwound out of the pager, a panic has restored the terminal; its
     // message was kept until now.
