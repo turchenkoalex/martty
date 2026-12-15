@@ -806,9 +806,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "merman"
-version = "0.12.0"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f33b3f74f4a21b2a8ae4004f7c1c612775fe359cfda7fefcd8452b6c6ea79c5f"
+checksum = "675580248a2d23d14d2f08640012301025e0d57e5b2b2346b45d1db011038316"
 dependencies = [
  "merman-analysis",
  "merman-ascii",
