@@ -155,11 +155,11 @@ fn tree(source: &str, palette: &Palette) -> Tree {
     }
     let tree = panics::catch(|| {
         Some(to_svg(source, palette).and_then(|svg| {
-            let options = usvg::Options {
-                fontdb: fonts_for(source),
-                ..usvg::Options::default()
+            let resolvers = usvg::Resolvers {
+                font: fonts_for(source),
+                ..usvg::Resolvers::default()
             };
-            usvg::Tree::from_str(&svg, &options)
+            usvg::Tree::from_str(&svg, &usvg::Options::default(), &resolvers)
                 .map(Arc::new)
                 .map_err(|e| e.to_string())
         }))
@@ -173,11 +173,11 @@ fn tree(source: &str, palette: &Palette) -> Tree {
 
 /// Text is measured in the bundled JetBrains Mono. Loading the system
 /// fonts takes ~60 ms, so they are only loaded for glyphs it lacks.
-fn fonts_for(source: &str) -> Arc<usvg::fontdb::Database> {
+fn fonts_for(source: &str) -> &'static usvg::FontdbResolver {
     if svg::bundled_covers(source) {
-        svg::bundled_fonts()
+        svg::bundled_font_resolver()
     } else {
-        svg::fonts()
+        svg::font_resolver()
     }
 }
 
@@ -393,6 +393,7 @@ mod tests {
             "radar-beta\n  axis a, b, c\n  curve x{1, 2, 3}",
             "treemap-beta\n\"A\"\n  \"B\": 10\n  \"C\": 20",
             "C4Context\n  Person(u, \"User\")",
+            "json\n{\"a\": [1, 2]}",
             "---\nconfig:\n  layout: elk\n---\nflowchart LR\n  A --> B",
         ];
         for s in sources {

@@ -105,7 +105,12 @@ fn to_svg(latex: &str, color: Rgb, display: bool) -> Option<Svg> {
         latex_rust::layout_with_em_size_pt(&ast, font, style, &options.font_size_pt).ok()?;
     let image = latex_rust::render_svg_with_metrics(&boxed, font, &options).ok()?;
     // Glyphs are paths, so usvg needs no fonts.
-    let tree = usvg::Tree::from_str(&image.svg, &usvg::Options::default()).ok()?;
+    let tree = usvg::Tree::from_str(
+        &image.svg,
+        &usvg::Options::default(),
+        &usvg::Resolvers::default(),
+    )
+    .ok()?;
     let pt = |d: &Dim| f32::from_bits(d.to_ieee32_bits());
     let (width, height) = (pt(&image.width_pt), pt(&image.height_pt));
     (width > 0.0 && height > 0.0).then(|| Svg {
@@ -148,6 +153,22 @@ mod tests {
     use super::*;
 
     const CELL: (u32, u32) = (10, 24);
+
+    #[test]
+    fn display_should_expand_macros_of_the_formula() {
+        assert!(display(r"\newcommand{\R}{\mathbb{R}} x \in \R", (0, 0, 0), CELL).is_some());
+    }
+
+    #[test]
+    fn display_should_refuse_macros_that_expand_without_end() {
+        // Each macro cites the one before ten times: 10^20 characters.
+        let mut bomb = r"\def\ma{x}".to_owned();
+        for (prev, name) in ('a'..='t').zip('b'..='u') {
+            bomb += &format!(r"\def\m{name}{{{}}}", format!(r"\m{prev} ").repeat(10));
+        }
+        assert!(display(&format!(r"{bomb}\mu"), (0, 0, 0), CELL).is_none());
+        assert!(display(r"\def\a{\a\a}\a", (0, 0, 0), CELL).is_none());
+    }
 
     #[test]
     fn inline_should_fill_one_row_of_whole_cells() {

@@ -49,7 +49,7 @@ jobs:
           # anything when this version has no section there.
           python3 .github/changelog.py notes "$version" > /dev/null
 
-      # Oniguruma and ring (rustls) are C, compiled against musl.
+      # Oniguruma and AWS-LC (rustls) are C, compiled against musl.
       - name: Install musl
         if: runner.os == 'Linux'
         run: |
