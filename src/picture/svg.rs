@@ -1,9 +1,10 @@
 //! SVG through usvg/resvg, for SVG images and Mermaid diagrams, and the
 //! bundled fonts they and image headings use.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
+use resvg::usvg::{self, FontdbResolver};
 
 use super::{Frame, Frames, Refs};
 
@@ -27,7 +28,7 @@ pub fn fonts() -> Arc<usvg::fontdb::Database> {
 
 /// Only the bundled JetBrains Mono, standing in for every generic family
 /// too, so any `font-family` resolves to it.
-pub fn bundled_fonts() -> Arc<usvg::fontdb::Database> {
+fn bundled_fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
     FONTS
         .get_or_init(|| {
@@ -41,6 +42,19 @@ pub fn bundled_fonts() -> Arc<usvg::fontdb::Database> {
             Arc::new(db)
         })
         .clone()
+}
+
+/// [`fonts`] for usvg, which loads them only once text needs one.
+pub fn font_resolver() -> &'static FontdbResolver {
+    static RESOLVER: LazyLock<FontdbResolver> = LazyLock::new(|| FontdbResolver::new(fonts));
+    &RESOLVER
+}
+
+/// [`bundled_fonts`] for usvg.
+pub fn bundled_font_resolver() -> &'static FontdbResolver {
+    static RESOLVER: LazyLock<FontdbResolver> =
+        LazyLock::new(|| FontdbResolver::new(bundled_fonts));
+    &RESOLVER
 }
 
 fn load_bundled(db: &mut usvg::fontdb::Database) {
@@ -77,7 +91,7 @@ impl Image {
         if text {
             std::thread::spawn(fonts);
         }
-        let tree = parse(data, &refs, bundled_fonts())?;
+        let tree = parse(data, &refs, bundled_font_resolver())?;
         Some(Self { tree, text, refs })
     }
 
@@ -90,43 +104,44 @@ impl Image {
     /// `data` is the SVG this was made from.
     pub(super) fn rasterize(&self, data: &[u8], target: (u32, u32)) -> Option<Frames> {
         if self.text {
-            return rasterize(&parse(data, &self.refs, fonts())?, target);
+            return rasterize(&parse(data, &self.refs, font_resolver())?, target);
         }
         rasterize(&self.tree, target)
     }
 }
 
-fn parse(data: &[u8], refs: &Refs, fontdb: Arc<usvg::fontdb::Database>) -> Option<usvg::Tree> {
+fn parse(data: &[u8], refs: &Refs, font: &FontdbResolver) -> Option<usvg::Tree> {
     if declares_entities(data) {
         return None;
     }
     let by_mime = usvg::ImageHrefResolver::default_data_resolver();
-    let mut options = usvg::Options {
-        fontdb,
-        ..usvg::Options::default()
+    let mut options = usvg::Options::default();
+    let mut resolvers = usvg::Resolvers {
+        font,
+        ..usvg::Resolvers::default()
     };
     // An SVG nested through `<image>` is parsed by usvg with this same
     // resolver, so the entity check reaches every level.
-    options.image_href_resolver.resolve_data = Box::new(move |mime, data, opts| {
+    resolvers.image_href.resolve_data = Box::new(move |mime, data, opts, resolvers| {
         if declares_entities(&data) {
             return None;
         }
-        by_mime(mime, data, opts)
+        by_mime(mime, data, opts, resolvers)
     });
     match refs {
         Refs::Local(dir) => {
             options.resources_dir.clone_from(dir);
             // usvg's own resolver reads any path whole, `/dev/zero` too.
             let by_content = usvg::ImageHrefResolver::default_data_resolver();
-            options.image_href_resolver.resolve_string = Box::new(move |href, opts| {
+            resolvers.image_href.resolve_string = Box::new(move |href, opts, resolvers| {
                 let path = opts.get_abs_path(std::path::Path::new(href));
                 let data = super::read_file(&path)?;
-                by_content("text/plain", Arc::new(data), opts)
+                by_content("text/plain", Arc::new(data), opts, resolvers)
             });
         }
-        Refs::DataOnly => options.image_href_resolver.resolve_string = Box::new(|_, _| None),
+        Refs::DataOnly => resolvers.image_href.resolve_string = Box::new(|_, _, _| None),
     }
-    usvg::Tree::from_data(data, &options).ok()
+    usvg::Tree::from_data(data, &options, &resolvers).ok()
 }
 
 /// Whether the SVG declares its own XML entities. roxmltree caps how deep
@@ -186,8 +201,8 @@ mod tests {
     #[test]
     fn rasterize_should_fit_target_keeping_aspect() {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20"><rect width="100" height="20" fill="red"/></svg>"#;
-        let tree =
-            parse(svg, &Refs::Local(None), bundled_fonts()).unwrap_or_else(|| panic!("parses"));
+        let tree = parse(svg, &Refs::Local(None), bundled_font_resolver())
+            .unwrap_or_else(|| panic!("parses"));
         let f = rasterize(&tree, (50, 50)).unwrap_or_else(|| panic!("draws"));
         assert_eq!(f.size, (50, 10));
         assert_eq!(&f.frames[0].rgba[..4], &[255, 0, 0, 255]);
@@ -206,8 +221,8 @@ mod tests {
             png.display()
         );
         let images = |refs| {
-            let tree =
-                parse(svg.as_bytes(), &refs, bundled_fonts()).unwrap_or_else(|| panic!("parses"));
+            let tree = parse(svg.as_bytes(), &refs, bundled_font_resolver())
+                .unwrap_or_else(|| panic!("parses"));
             tree.root().children().len()
         };
         let local = images(Refs::Local(None));
@@ -229,7 +244,7 @@ mod tests {
         let tree = parse(
             entity_bomb().as_bytes(),
             &Refs::Local(None),
-            bundled_fonts(),
+            bundled_font_resolver(),
         );
         assert!(tree.is_none());
     }
@@ -241,7 +256,7 @@ mod tests {
             let svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="data:image/svg+xml;base64,{nested}" width="10" height="10"/></svg>"#
             );
-            let tree = parse(svg.as_bytes(), &Refs::DataOnly, bundled_fonts())
+            let tree = parse(svg.as_bytes(), &Refs::DataOnly, bundled_font_resolver())
                 .unwrap_or_else(|| panic!("parses"));
             tree.root().children().len()
         };

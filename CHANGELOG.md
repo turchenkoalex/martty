@@ -5,6 +5,19 @@ What changed in each release of martty, newest first. The binaries are on the
 
 ## Unreleased
 
+### New
+
+- **More LaTeX is typeset.** Macros a formula defines with `\newcommand` or `\def`, `align*` and the other starred environments, `\braket`, `\argmax`, commutative diagrams (`CD`) and more used to show as code.
+- **`json` and `yaml` Mermaid diagrams** draw the data as a tree.
+
+### Changed
+
+- **Mindmaps grow sideways.** Branches spread left and right of the root, as in Mermaid 13, so a mindmap takes fewer rows.
+
+### Fixed
+
+- **`\binom` has no fraction bar**, and the arrow of `\vec` sits over its letter.
+
 ## [0.1.15] - 2026-12-09
 
 ### Fixed
