@@ -5,6 +5,8 @@ What changed in each release of martty, newest first. The binaries are on the
 
 ## Unreleased
 
+## [0.1.16] - 2026-12-29
+
 ### New
 
 - **More LaTeX is typeset.** Macros a formula defines with `\newcommand` or `\def`, `align*` and the other starred environments, `\braket`, `\argmax`, commutative diagrams (`CD`) and more used to show as code.
@@ -190,6 +192,7 @@ The first release of martty, a Markdown viewer built for [Ghostty](https://ghost
 - **A `less`-style pager:** search with highlighted matches, a table of contents, marks, following links (relative `.md` files open in the pager), copying as plain text over OSC 52, following a file as you edit it (`-w`), live re-layout on resize.
 - **Fast on long documents:** images, diagrams and headings are drawn only as they come into view, on all cores, and kept for the session.
 
+[0.1.16]: https://github.com/turchenkoalex/martty/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/turchenkoalex/martty/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/turchenkoalex/martty/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/turchenkoalex/martty/compare/v0.1.12...v0.1.13
