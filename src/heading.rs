@@ -51,7 +51,7 @@ impl HeadingFont {
     /// Font size in px at which one text line is `scale` cells tall.
     fn px_for(&self, cell_h: u32, scale: f32) -> Option<f32> {
         let unit = self.0.horizontal_line_metrics(1.0)?.new_line_size;
-        (unit > 0.0).then(|| cell_h as f32 * scale / unit)
+        (unit > 0.0).then_some(cell_h as f32 * scale / unit)
     }
 
     /// Cells one line of `text` takes at `scale`, as [`Self::render`]

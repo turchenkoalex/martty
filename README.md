@@ -100,7 +100,7 @@ with `xattr -d com.apple.quarantine martty`. On an Intel Mac, build from source.
 
 ### From source
 
-You need a recent stable Rust toolchain with edition 2024 support (Rust 1.100+) and a C
+You need a recent stable Rust toolchain with edition 2024 support (Rust 1.101+) and a C
 compiler (syntax highlighting builds the Oniguruma library).
 
 ```sh
